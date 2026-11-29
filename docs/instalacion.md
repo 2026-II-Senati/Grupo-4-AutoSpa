@@ -210,7 +210,7 @@ if (-not (Test-Path -LiteralPath .env)) {
 }
 ```
 
-Cambiar `MYSQL_PASSWORD` y `MYSQL_ROOT_PASSWORD` en `.env`. Luego construir la imagen, levantar los servicios y preparar la base:
+Cambiar `MYSQL_PASSWORD` y `MYSQL_ROOT_PASSWORD` en `.env`. Definir `SESSION_SECRET` en `.env.app` con un secreto aleatorio de al menos 32 caracteres. Luego construir la imagen, levantar los servicios y preparar la base:
 
 ```powershell
 docker compose build app
@@ -227,7 +227,7 @@ docker compose run --rm app npm run db:status
 - `run --rm app ...` ejecuta el comando en un contenedor temporal con la misma configuración, sin npm en la computadora.
 - Los datos de demostración se cargan **solo** si ejecutas `db:seed`. Al arrancar nunca se ejecutan seeders, `reset`, `undo` ni borrados. Si una migración o un seeder ya estaba aplicado, la salida no lo vuelve a listar.
 
-Abrir **http://localhost:8080** (o el valor de `APP_PORT`). La misma URL sirve la interfaz y la API: http://localhost:8080/api/health debe devolver `{"message":"Backend de AutoSpa disponible"}`. No hace falta Vite.
+Abrir **http://localhost:8080** (o el valor de `APP_PORT`). La misma URL sirve la interfaz y la API. `GET /api/health` devuelve `{"message":"Backend de AutoSpa disponible","status":"ok"}`. Para el acceso a órdenes se necesita un usuario activo. En una instalación de pruebas nueva, consultar [alta del usuario inicial](modulos/autenticacion.md).
 
 ### 9.2 Uso habitual
 
@@ -251,6 +251,8 @@ docker compose run --rm app npm run db:migrate   # si llegaron migraciones nueva
 
 ### 9.4 Comprobar registro y persistencia
 
+Para comprobar la Fase A, usar una base de pruebas ya preparada y un usuario activo. Con MySQL de pruebas ya disponible, ejecutar `docker compose up -d --build --no-deps app` para actualizar solo la aplicación. Abrir la URL local e iniciar sesión. Registrar una orden, iniciar lavado, marcarla como lista y entregarla. Registrar otra y cancelarla con un motivo. Comprobar las fechas en hora de Perú, los mensajes y el contador después de cada operación. Confirmar que la sesión se mantiene al recargar y que las dos órdenes finalizadas salen del listado activo.
+
 1. En http://localhost:8080 registrar una orden y recargar la página: debe seguir en el listado.
 2. **Detener y reanudar:** `docker compose stop` y luego `docker compose start`. Esperar `healthy` con `docker compose ps` y recargar: la orden sigue guardada.
 3. **Recrear los contenedores:** `docker compose down` (elimina contenedores y red, conserva el volumen) y luego `docker compose up -d`. Esperar `healthy` con `docker compose ps` y recargar: la orden sigue guardada, porque los datos están en el volumen y no en el contenedor.
@@ -260,7 +262,9 @@ Para comprobar la preparación **desde una base vacía**, borrar antes el volume
 ### 9.5 Variables adicionales y seguridad
 
 - La imagen no incluye archivos `.env`, credenciales, `node_modules` locales, builds locales ni datos de MySQL (ver `.dockerignore`). La aplicación se ejecuta con el usuario sin privilegios `node`.
-- Variables adicionales para la aplicación, como las de autenticación cuando se integre, van en un archivo opcional `.env.app` en la raíz, con formato `NOMBRE=valor`. Compose lo pasa al contenedor `app` si existe, sin cambiar el código. No se sube al repositorio. Tras crearlo o modificarlo: `docker compose up -d app`.
+- Las variables adicionales, incluido `SESSION_SECRET`, van en `.env.app` en la raíz, con formato `NOMBRE=valor`. Este archivo es local. Tras modificarlo se debe recrear el contenedor de la aplicación.
+- El Compose local publica la aplicación solo en `127.0.0.1` y habilita `SESSION_ALLOW_LOCAL_HTTP=true` para emitir la cookie de sesión por HTTP en ese entorno. Se mantienen `HttpOnly` y `SameSite=Lax`. En producción HTTPS, omitir esa excepción o configurar `SESSION_ALLOW_LOCAL_HTTP=false`. Si HTTPS termina en un proxy inverso, definir `SESSION_TRUST_PROXY` con la IP del proxy que conecta directamente con Express. Ese proxy debe reemplazar `X-Forwarded-Proto` con el protocolo externo y el backend debe quedar accesible solo desde la red del proxy. La cookie de producción conserva `Secure`.
+- Si se reutiliza este archivo Compose para pruebas con HTTPS, establecer `SESSION_ALLOW_LOCAL_HTTP=false` en el entorno de Compose o en el `.env` de la raíz para reemplazar el valor local.
 
 ### 9.6 Detener y borrar
 

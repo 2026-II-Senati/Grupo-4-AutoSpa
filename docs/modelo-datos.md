@@ -56,6 +56,8 @@ No se exige nombre único: el identificador distingue servicios. Se desactivan p
 | service_id | INT UNSIGNED | Sí | FK a services.id; ON DELETE RESTRICT, ON UPDATE RESTRICT |
 | service_name | VARCHAR(100) | Sí | Copia del nombre del servicio al crear |
 | service_price | DECIMAL(10,2) | Sí | Copia del precio al crear; CHECK (service_price > 0) |
+| waiting_orders_at_arrival | INT UNSIGNED | No | Conteo histórico de órdenes waiting inmediatamente antes del registro; NULL en órdenes anteriores |
+| washing_orders_at_arrival | INT UNSIGNED | No | Conteo histórico de órdenes washing inmediatamente antes del registro; NULL en órdenes anteriores |
 | status | VARCHAR(20), ASCII, ascii_bin | Sí | DEFAULT 'waiting'; CHECK de valores permitidos |
 | created_at | DATETIME(3) | Sí | Fecha de ingreso en UTC |
 | updated_at | DATETIME(3) | Sí | Última modificación en UTC |
@@ -67,6 +69,10 @@ No se exige nombre único: el identificador distingue servicios. Se desactivan p
 `created_by_user_id` identifica a quien registra la visita; no identifica al cliente ni al último usuario que cambió su estado. No se añade en el sprint actual. Su incorporación y el tratamiento de órdenes anteriores se describen en la sección 10.
 
 No existe una restricción única global sobre `plate`: impediría visitas posteriores. Tampoco se modifica retrospectivamente `service_name` o `service_price` al editar el catálogo. Las respuestas de órdenes utilizan estas copias, no el precio actual del servicio.
+
+Las columnas `waiting_orders_at_arrival` y `washing_orders_at_arrival` se capturan dentro de la transacción de registro, contando únicamente órdenes existentes con esos estados antes del INSERT. No reciben valores del cliente y no se actualizan después. Las órdenes anteriores conservan NULL. El almacenamiento sigue en UTC y las variables temporales funcionales usan `America/Lima`; la conversión de `hour_of_day` y `day_of_week` queda centralizada en el backend.
+
+`day_of_week` utiliza la codificación: lunes 0, martes 1, miércoles 2, jueves 3, viernes 4, sábado 5 y domingo 6. `hour_of_day` es un entero de 0 a 23. Ambas variables se calculan desde `orders.created_at` en la zona horaria `America/Lima`, sin cambiar el almacenamiento UTC ni agregar columnas históricas.
 
 ## 5. Validación y normalización
 

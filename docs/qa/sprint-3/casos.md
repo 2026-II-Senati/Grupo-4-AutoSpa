@@ -25,7 +25,29 @@ Los casos permiten verificar las funcionalidades disponibles y preparar la valid
 
 La documentación diferencia el contrato actualmente implementado de las reglas de negocio y del diseño previsto para entregas posteriores.
 
-## 3. Alcance de implementación
+### Fase A de Órdenes activas
+
+Rama `feature/PFA-26-FaseFinalAutoSpa1`, basada en `develop` (`70bca41`). Las secciones 3 a 9 conservan el contexto y los casos de la línea base `c134347`. Para el contrato vigente, consultar [API](../../api.md) y [seguimiento de órdenes](../../modulos/ordenes-historial.md).
+
+| Alcance de Fase A | Evidencia ejecutada |
+| --- | --- |
+| QA-01 a QA-04, sesión y acceso protegido | Login, credenciales inválidas, cierre de sesión y GET/POST/PATCH autenticados con Express y modelos simulados. En HTTP con la excepción local, la cookie se emite y permite operaciones posteriores. En producción sin excepción y sin proxy confiable, se reprodujo el login HTTP sin cookie, incluso con encabezado de protocolo reenviado. Con un proxy configurado, el caso simulado de HTTPS recibió `Secure`. |
+| QA-05 a QA-09 y QA-18, seguimiento y cancelación | Suite HTTP y validación del servidor con modelos simulados. Pruebas React en DOM simulado para acciones según estado, entrega, cancelación, motivo inválido y retiro de órdenes finales. El registro de auditoría se comprobó contra el modelo simulado. |
+| Recuperación, fechas y demostración | React con respuestas simuladas comprobó el doble clic, conflicto `409`, sesión expirada `401`, lecturas fuera de orden, contador, hora de Perú y éxito con error posterior de recarga. La adaptación de demostración se probó con almacenamiento local de prueba. |
+
+**Resultados.** Backend en contenedor temporal de Compose con fuentes de solo lectura y MySQL simulado, 14 aprobadas y 0 fallidas. Variantes de cookie de producción con y sin proxy configurado, 2 aprobadas en cada ejecución local del runner. Frontend con DOM simulado, 5 aprobadas y 0 fallidas. Compilación Vite y validación de Compose completadas.
+
+```powershell
+npm --prefix frontend test
+npm --prefix backend test
+docker compose run --rm --no-deps -v ./backend/src:/app/backend/src:ro -v ./backend/test:/app/backend/test:ro app node --test test/queries.test.js test/order-status.test.js test/services.admin.validator.test.js
+```
+
+Si el entorno impide crear subprocesos, ejecutar Node con `--test --test-isolation=none` y las rutas de las pruebas. Las comprobaciones hechas en memoria no requieren preparar una base de datos.
+
+**Fase B pendiente.** Ejecutar los casos de sesión y recorrido completo en navegador con Compose y una base MySQL de pruebas, comprobar la persistencia de las terminales y su auditoría, y verificar concurrencia y rollback. La suite `backend/test/mysql.integration.js` crea un esquema y requiere actualizar sus casos a la sesión vigente antes de ejecutarse como parte de esa validación. La preparación y el recorrido manual están en la [guía de instalación](../../instalacion.md#94-comprobar-registro-y-persistencia).
+
+## 3. Alcance de implementación de la línea base
 
 ### 3.1. Operaciones disponibles en el backend
 

@@ -10,7 +10,13 @@ import {
   Service,
   Order,
 } from '../models/index.js';
-import { findOrderForUpdate, saveStatusChange } from '../repositories/orders.repository.js';
+import {
+  countOrdersByStatus,
+  findFirstWaitingOrder,
+  findOrderForUpdate,
+  lockOrderOperations,
+  saveStatusChange,
+} from '../repositories/orders.repository.js';
 import { isAllowedOrderTransition } from '../validators/order-status.validator.js';
 
 function businessError(status, code, message, field) {
@@ -32,6 +38,8 @@ function isActivePlateConflict(error) {
       .includes('uq_orders_active_plate')
   );
 }
+
+export const MAX_WASHING_ORDERS = 2;
 
 export function isTemporaryDatabaseError(error) {
   const databaseError = error.original ?? error.parent ?? error;
@@ -58,6 +66,7 @@ export async function registerOrder(data, userId) {
 
   try {
     order = await sequelize.transaction(async (transaction) => {
+      await lockOrderOperations(transaction);
       const service = await Service.findByPk(data.serviceId, {
         transaction,
         lock: transaction.LOCK.UPDATE,
@@ -72,6 +81,11 @@ export async function registerOrder(data, userId) {
         );
       }
 
+      const [waitingOrdersAtArrival, washingOrdersAtArrival] = await Promise.all([
+        countOrdersByStatus('waiting', transaction),
+        countOrdersByStatus('washing', transaction),
+      ]);
+
       return Order.create(
         {
           plate: data.plate,
@@ -80,6 +94,8 @@ export async function registerOrder(data, userId) {
           serviceId: service.id,
           serviceName: service.name,
           servicePrice: service.price,
+          waitingOrdersAtArrival,
+          washingOrdersAtArrival,
           status: 'waiting',
           createdByUserId: userId,
         },
@@ -104,10 +120,21 @@ export async function registerOrder(data, userId) {
 
 export async function updateOrderStatus(id, data, userId) {
   const order = await sequelize.transaction(async (transaction) => {
+    await lockOrderOperations(transaction);
     const current = await findOrderForUpdate(id, transaction);
     if (!current) throw businessError(404, 'ORDER_NOT_FOUND', 'La orden no existe.', 'id');
     if (current.status !== data.expectedStatus) throw businessError(409, 'ORDER_STATUS_CONFLICT', 'El estado actual de la orden no coincide con expectedStatus.', 'expectedStatus');
     if (!isAllowedOrderTransition(current.status, data.status)) throw businessError(409, 'INVALID_STATUS_TRANSITION', 'La transición solicitada no está permitida.', 'status');
+    if (current.status === 'waiting' && data.status === 'washing') {
+      const washingCount = await countOrdersByStatus('washing', transaction);
+      if (washingCount >= MAX_WASHING_ORDERS) {
+        throw businessError(409, 'WASHING_CAPACITY_REACHED', 'No hay puestos de lavado disponibles. Espera a que finalice un lavado.', 'status');
+      }
+      const firstWaiting = await findFirstWaitingOrder(transaction);
+      if (!firstWaiting || firstWaiting.id !== current.id) {
+        throw businessError(409, 'ORDER_NOT_NEXT_IN_QUEUE', 'Debes atender primero la orden que llegó antes.', 'status');
+      }
+    }
     const changedAt = new Date();
     return saveStatusChange(current, { fromStatus: current.status, status: data.status, userId, reason: data.reason, changedAt }, transaction);
   });

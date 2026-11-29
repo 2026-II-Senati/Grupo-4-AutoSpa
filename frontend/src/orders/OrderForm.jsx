@@ -4,7 +4,7 @@ import { createOrder, getApiErrorMessage } from './ordersApi.js';
 const initialValues = { customerName: '', customerPhone: '', plate: '', serviceId: '' };
 const money = (amount) => Number(amount || 0).toLocaleString('es-PE', { style: 'currency', currency: 'PEN' });
 
-export function OrderForm({ services, loadingServices, servicesError, onCreated }) {
+export function OrderForm({ services, loadingServices, servicesError, onCreated, onSessionExpired }) {
   const [values, setValues] = useState(initialValues);
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState(null);
@@ -49,7 +49,8 @@ export function OrderForm({ services, loadingServices, servicesError, onCreated 
       setFeedback({ type: 'success', message: 'Orden registrada correctamente.' });
       await onCreated();
     } catch (error) {
-      setFeedback({ type: 'error', message: getApiErrorMessage(error) });
+      if (error.status === 401) onSessionExpired();
+      else setFeedback({ type: 'error', message: getApiErrorMessage(error) });
     } finally {
       setSubmitting(false);
     }
