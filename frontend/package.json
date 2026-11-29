@@ -4,6 +4,7 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
+    "test": "node --test",
     "dev": "vite --host 0.0.0.0 --port 3000 --strictPort",
     "build": "vite build",
     "preview": "vite preview --host 0.0.0.0 --port 3000 --strictPort"
@@ -14,6 +15,7 @@
     "vite": "8.3.4"
   },
   "devDependencies": {
-    "@vitejs/plugin-react": "^6.1.2"
+    "@vitejs/plugin-react": "^6.1.2",
+    "jsdom": "^31.0.1"
   }
 }

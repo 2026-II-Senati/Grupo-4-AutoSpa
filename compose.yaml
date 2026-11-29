@@ -50,6 +50,9 @@ services:
         required: false
     environment:
       PORT: "3001"
+      TZ: "America/Lima"
+      # Excepción para este Compose local, publicado solo en 127.0.0.1.
+      SESSION_ALLOW_LOCAL_HTTP: ${SESSION_ALLOW_LOCAL_HTTP:-true}
       # Conexión interna entre contenedores: nombre del servicio y puerto interno.
       # El 3307 publicado es solo para acceder desde la computadora.
       DB_HOST: mysql

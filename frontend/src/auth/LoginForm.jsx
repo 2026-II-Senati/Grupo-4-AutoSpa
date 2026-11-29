@@ -5,7 +5,7 @@ function AutoSpaMark() {
   return <span className="brand-mark" aria-hidden="true">A</span>;
 }
 
-export function LoginForm({ onLogin }) {
+export function LoginForm({ onLogin, notice }) {
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
 
@@ -42,6 +42,7 @@ export function LoginForm({ onLogin }) {
           <h1 id="login-title">Iniciar sesión</h1>
           <p>Ingresa tus credenciales para continuar.</p>
         </div>
+        {notice && <p className="form-feedback error" role="alert">{notice}</p>}
         <form className="auth-form" onSubmit={handleSubmit}>
           <label>
             Correo electrónico

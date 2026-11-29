@@ -1,26 +1,29 @@
-import { createDemoOrder, getDemoOrders, getDemoServices } from './mockOrdersApi.js';
+import { createDemoOrder, getDemoOrders, getDemoServices, updateDemoOrderStatus } from './mockOrdersApi.js';
 
 // Use the real backend by default. Enable local demo data only when explicitly requested.
-const useMockApi = import.meta.env.VITE_USE_MOCK_API === 'true';
+const useMockApi = import.meta.env?.VITE_USE_MOCK_API === 'true';
 
 async function request(path, options = {}) {
   let response;
   try {
     response = await fetch(`/api${path}`, {
       ...options,
+      credentials: 'same-origin',
       headers: { Accept: 'application/json', ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...options.headers },
     });
   } catch {
     throw new Error('No se pudo conectar con el servidor. Comprueba que el backend esté disponible.');
   }
 
-  const body = await response.json().catch(() => ({}));
+  const body = await response.json().catch(() => null);
   if (!response.ok) {
-    const message = body.error?.message || body.message || (response.status === 409
-      ? 'La placa ya tiene una orden activa.'
-      : `No se pudo completar la solicitud (HTTP ${response.status}).`);
-    throw new Error(message);
+    const error = new Error(body?.error?.message || body?.message || `No se pudo completar la solicitud (HTTP ${response.status}).`);
+    error.status = response.status;
+    error.code = body?.error?.code;
+    error.details = body?.error?.details;
+    throw error;
   }
+  if (!body || !Object.hasOwn(body, 'data')) throw new Error('El servidor devolvió una respuesta inválida.');
   return body.data;
 }
 
@@ -36,6 +39,12 @@ export function createOrder(order) {
   return useMockApi
     ? createDemoOrder(order)
     : request('/orders', { method: 'POST', body: JSON.stringify(order) });
+}
+
+export function updateOrderStatus(id, change) {
+  return useMockApi
+    ? updateDemoOrderStatus(id, change)
+    : request(`/orders/${id}/status`, { method: 'PATCH', body: JSON.stringify(change) });
 }
 
 export function isUsingMockApi() {

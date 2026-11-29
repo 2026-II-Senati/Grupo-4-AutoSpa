@@ -8,6 +8,8 @@ export function presentOrder(order) {
     serviceId: order.serviceId,
     serviceName: order.serviceName,
     servicePrice: order.servicePrice,
+    waitingOrdersAtArrival: order.waitingOrdersAtArrival ?? null,
+    washingOrdersAtArrival: order.washingOrdersAtArrival ?? null,
     status: order.status,
     createdAt: new Date(order.createdAt).toISOString(),
     updatedAt: new Date(order.updatedAt).toISOString(),

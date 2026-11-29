@@ -1,6 +1,7 @@
 import express from 'express';
 import session from 'express-session';
 import path from 'node:path';
+import { isIP } from 'node:net';
 import { fileURLToPath } from 'node:url';
 
 import { config } from './config/env.js';
@@ -8,7 +9,7 @@ import { verifyDatabaseConnection } from './db/connection.js';
 import authRouter from './routes/auth.routes.js';
 import ordersRouter from './routes/orders.routes.js';
 import servicesRouter from './routes/services.routes.js';
-import { SESSION_COOKIE_NAME } from './session.js';
+import { SESSION_COOKIE_NAME, clearSessionCookie } from './session.js';
 import servicesAdminRouter from './routes/services.admin.routes.js';
 import { isTemporaryDatabaseError } from './services/orders.service.js';
 
@@ -18,6 +19,14 @@ if (!config.sessionSecret || config.sessionSecret.length < 32) {
 }
 
 const app = express();
+const sessionProxy = process.env.SESSION_TRUST_PROXY?.trim();
+if (sessionProxy && clearSessionCookie.secure) {
+  if (!isIP(sessionProxy)) {
+    console.error('SESSION_TRUST_PROXY debe ser la dirección IP del proxy HTTPS.');
+    process.exit(1);
+  }
+  app.set('trust proxy', sessionProxy);
+}
 const port = config.port;
 const frontendDistPath = fileURLToPath(new URL('../../frontend/dist/', import.meta.url));
 const frontendIndexPath = path.join(frontendDistPath, 'index.html');
@@ -52,9 +61,7 @@ app.use(
     resave: false,
     saveUninitialized: false,
     cookie: {
-      httpOnly: true,
-      sameSite: 'lax',
-      secure: config.isProduction,
+      ...clearSessionCookie,
       maxAge: 8 * 60 * 60 * 1000,
     },
   }),

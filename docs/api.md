@@ -38,7 +38,7 @@ Los ejemplos son ficticios y no afirman que esos servicios existan en el reposit
 
 Las rutas `POST /api/auth/login`, `GET /api/auth/me` y `POST /api/auth/logout` administran la sesión del personal. Login devuelve `data` con `id`, `name` y `email`, y establece una cookie `HttpOnly`. `/me` requiere sesión; logout responde `{"data":null}` y la cierra. Los contratos, errores y comandos para usar cookie jar se describen en [docs/modulos/autenticacion.md](modulos/autenticacion.md).
 
-`GET /api/orders` requiere una sesión válida. Sin sesión responde HTTP 401. `POST /api/orders` y `GET /api/services` conservan su acceso actual.
+`GET /api/orders`, `POST /api/orders` y `PATCH /api/orders/:id/status` requieren una sesión válida. Sin sesión responden HTTP 401. `GET /api/services` es público.
 
 ## 4. POST /api/orders
 
@@ -122,17 +122,27 @@ HTTP 200:
 
 Sin órdenes activas: HTTP 200, `{"data":[]}`. delivered y cancelled permanecen guardadas, pero no se devuelven aquí.
 Etiquetas: waiting = En espera; washing = En lavado; ready = Listo para entregar.
-El cambio de estado, cancelación y consulta de historial están fuera del contrato actual.
+### 5.1. PATCH /api/orders/:id/status
+
+Envía JSON con `expectedStatus` (el estado mostrado por el cliente) y `status` (el destino). Se permiten `waiting → washing → ready → delivered` y `waiting → cancelled`. Para cancelar se exige `reason` de 1 a 255 caracteres tras recortar espacios exteriores. Para el resto de acciones se omite `reason`.
+
+La respuesta HTTP 200 contiene `{ "data": { ... } }` con la misma representación de orden que POST y GET, incluidos `createdAt` y `updatedAt` UTC. El estado, la actualización de la orden y su evento de auditoría se guardan en una transacción. El autor procede de la sesión. La consulta de historial pertenece a otro módulo. Consulta el [contrato de seguimiento y auditoría](modulos/ordenes-historial.md).
 
 ## 6. Errores
 
 | HTTP | code                    | message exacto                                                      | Cuándo                                                               |
 | ---- | ----------------------- | ------------------------------------------------------------------- | -------------------------------------------------------------------- |
 | 400  | INVALID_JSON            | El cuerpo de la solicitud no contiene JSON válido.                  | JSON mal formado                                                     |
+| 401  | AUTHENTICATION_REQUIRED | Inicia sesión para continuar.                                     | Sesión ausente, vencida o usuario inactivo                           |
 | 415  | UNSUPPORTED_MEDIA_TYPE  | Usa Content-Type: application/json.                                 | POST con otro tipo de contenido o sin él                             |
 | 422  | VALIDATION_ERROR        | Revisa los datos de la orden.                                       | Campos ausentes, tipos, formato, longitud o propiedades desconocidas |
 | 422  | SERVICE_UNAVAILABLE     | El servicio seleccionado no está disponible.                        | serviceId válido en formato, pero inexistente o inactivo             |
 | 409  | ACTIVE_ORDER_EXISTS     | La placa ya tiene una orden activa.                                 | Conflicto del índice único de placa activa                           |
+| 404  | ORDER_NOT_FOUND        | La orden no existe.                                                 | PATCH con ID válido que no corresponde a una orden                  |
+| 409  | ORDER_STATUS_CONFLICT  | El estado actual de la orden no coincide con expectedStatus.        | El estado cambió desde la consulta                                  |
+| 409  | INVALID_STATUS_TRANSITION | La transición solicitada no está permitida.                      | El estado coincide, pero el destino no está permitido               |
+| 409  | WASHING_CAPACITY_REACHED | No hay puestos de lavado disponibles. Espera a que finalice un lavado. | Se intentó iniciar un lavado con dos órdenes activas en ese estado |
+| 409  | ORDER_NOT_NEXT_IN_QUEUE | Debes atender primero la orden que llegó antes. | Se intentó iniciar una orden que no es la primera waiting |
 | 503  | TEMPORARILY_UNAVAILABLE | El servicio no está disponible temporalmente. Inténtalo nuevamente. | BD inaccesible o conflicto transitorio no recuperado                 |
 | 500  | INTERNAL_ERROR          | No se pudo completar la operación. Inténtalo nuevamente.            | Fallo inesperado                                                     |
 

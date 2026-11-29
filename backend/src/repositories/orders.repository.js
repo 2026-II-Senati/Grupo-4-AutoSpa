@@ -1,5 +1,5 @@
 import { Op } from 'sequelize';
-import { Order, OrderStatusChange, ACTIVE_ORDER_STATUSES } from '../models/index.js';
+import { Order, OrderStatusChange, Service, ACTIVE_ORDER_STATUSES } from '../models/index.js';
 import { presentOrder } from '../services/order-response.js';
 
 export async function findActiveOrders() {
@@ -12,6 +12,8 @@ export async function findActiveOrders() {
       'serviceId',
       'serviceName',
       'servicePrice',
+      'waitingOrdersAtArrival',
+      'washingOrdersAtArrival',
       'status',
       'createdAt',
       'updatedAt',
@@ -26,6 +28,30 @@ export async function findActiveOrders() {
 
 export function findOrderForUpdate(id, transaction) {
   return Order.findByPk(id, { transaction, lock: transaction.LOCK.UPDATE });
+}
+
+export function lockOrderOperations(transaction) {
+  return Service.findAll({
+    attributes: ['id'],
+    where: { id: { [Op.in]: [1, 2, 3] } },
+    order: [['id', 'ASC']],
+    transaction,
+    lock: transaction.LOCK.UPDATE,
+  });
+}
+
+export async function countOrdersByStatus(status, transaction) {
+  return Order.count({ where: { status }, transaction });
+}
+
+export async function findFirstWaitingOrder(transaction) {
+  return Order.findOne({
+    attributes: ['id'],
+    where: { status: 'waiting' },
+    order: [['createdAt', 'ASC'], ['id', 'ASC']],
+    transaction,
+    lock: transaction.LOCK.UPDATE,
+  });
 }
 
 export async function saveStatusChange(order, { fromStatus, status, userId, reason, changedAt }, transaction) {

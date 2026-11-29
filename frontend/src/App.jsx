@@ -46,8 +46,14 @@ function App() {
     checkSession();
   }, [checkSession]);
 
+  const handleSessionExpired = useCallback(() => {
+    setUser(null);
+    setSessionError('Tu sesión terminó. Inicia sesión para continuar.');
+  }, []);
+
   async function handleLogin(authenticatedUser) {
     setUser(authenticatedUser);
+    setSessionError('');
   }
 
   async function handleLogout() {
@@ -106,7 +112,7 @@ function App() {
   }
 
   if (!user) {
-    return <LoginForm onLogin={handleLogin} />;
+    return <LoginForm onLogin={handleLogin} notice={sessionError} />;
   }
 
   return (
@@ -142,7 +148,7 @@ function App() {
         </header>
         {sessionError && <p className="form-feedback error logout-error" role="alert">{sessionError}</p>}
 
-        {activePage === 'orders' ? <OrdersPage /> : <section className="welcome-hero" aria-labelledby="page-title">
+        {activePage === 'orders' ? <OrdersPage onSessionExpired={handleSessionExpired} /> : <section className="welcome-hero" aria-labelledby="page-title">
           <div className="hero-content">
             <div className="eyebrow"><span className="eyebrow-line" /> BIENVENIDO A AUTOSPA</div>
             <h1 id="page-title">Bienvenido a<br /><span>AutoSpa</span></h1>

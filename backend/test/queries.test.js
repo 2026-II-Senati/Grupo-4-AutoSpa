@@ -4,12 +4,14 @@ import express from 'express';
 import { Op } from 'sequelize';
 
 // No database connection in this suite. Override configuration before model imports.
+const allowLocalHttp = process.env.SESSION_ALLOW_LOCAL_HTTP !== 'false';
 Object.assign(process.env, {
   DB_HOST: '127.0.0.1', DB_PORT: '3306', DB_NAME: 'autospa_mock_tests',
   DB_USER: 'unused', DB_PASSWORD: '', DB_LOGGING: 'false', PORT: '0',
   SESSION_SECRET: 'test-session-secret-with-more-than-32-characters',
+  NODE_ENV: 'production', SESSION_ALLOW_LOCAL_HTTP: String(allowLocalHttp),
 });
-const { sequelize, Service, Order, User } = await import('../src/models/index.js');
+const { sequelize, Service, Order, OrderStatusChange, User } = await import('../src/models/index.js');
 const { presentOrder } = await import('../src/services/order-response.js');
 const { hashPassword } = await import('../src/services/password-hash.js');
 
@@ -18,6 +20,8 @@ test('HTTP queries and shared error handler (mocks, without MySQL)', async (t) =
     authenticate: sequelize.authenticate, query: sequelize.query,
     services: Service.findAll, orders: Order.findAll, userFindOne: User.findOne,
     userFindByPk: User.findByPk, listen: express.application.listen,
+    transaction: sequelize.transaction, orderFindByPk: Order.findByPk, statusChangeCreate: OrderStatusChange.create,
+    serviceFindByPk: Service.findByPk, orderCreate: Order.create,
   };
   let server;
   let cookie;
@@ -33,6 +37,11 @@ test('HTTP queries and shared error handler (mocks, without MySQL)', async (t) =
     Order.findAll = originals.orders;
     User.findOne = originals.userFindOne;
     User.findByPk = originals.userFindByPk;
+    sequelize.transaction = originals.transaction;
+    Order.findByPk = originals.orderFindByPk;
+    OrderStatusChange.create = originals.statusChangeCreate;
+    Service.findByPk = originals.serviceFindByPk;
+    Order.create = originals.orderCreate;
     sequelize.authenticate = originals.authenticate;
     sequelize.query = originals.query;
     await new Promise((resolve) => server.close(resolve));
@@ -52,8 +61,8 @@ test('HTTP queries and shared error handler (mocks, without MySQL)', async (t) =
     return { status: response.status, body: await response.json() };
   }
 
-  async function post(path, body, includeCookie = false) {
-    const headers = { 'content-type': 'application/json' };
+  async function post(path, body, includeCookie = false, extraHeaders = {}) {
+    const headers = { 'content-type': 'application/json', ...extraHeaders };
     if (includeCookie && cookie) headers.cookie = cookie;
     return fetch(base + path, { method: 'POST', headers, body: JSON.stringify(body) });
   }
@@ -109,7 +118,24 @@ test('HTTP queries and shared error handler (mocks, without MySQL)', async (t) =
       data: { id: 1, name: 'Usuario de prueba', email: 'personal@example.com' },
     });
     const setCookie = login.headers.get('set-cookie');
+    if (!allowLocalHttp) {
+      assert.equal(setCookie, null);
+      assert.equal((await get('/orders')).status, 401);
+      const forwardedLogin = await post('/auth/login', { email: 'personal@example.com', password }, false, { 'X-Forwarded-Proto': 'https' });
+      const forwardedCookie = forwardedLogin.headers.get('set-cookie');
+      if (process.env.SESSION_TRUST_PROXY === '127.0.0.1') {
+        assert.match(forwardedCookie, /; Secure/i);
+        cookie = forwardedCookie.split(';', 1)[0];
+        Order.findAll = async () => [];
+        assert.equal((await get('/orders')).status, 200);
+      } else {
+        assert.equal(forwardedCookie, null);
+      }
+      return;
+    }
     assert.match(setCookie, /HttpOnly/i);
+    assert.match(setCookie, /SameSite=Lax/i);
+    assert.doesNotMatch(setCookie, /; Secure/i);
     cookie = setCookie.split(';', 1)[0];
 
     assert.deepEqual(await get('/auth/me'), {
@@ -129,6 +155,8 @@ test('HTTP queries and shared error handler (mocks, without MySQL)', async (t) =
     assert.equal(newLogin.status, 200);
     cookie = newLogin.headers.get('set-cookie').split(';', 1)[0];
   });
+
+  if (!allowLocalHttp) return;
 
   await t.test('services: projection, active filter, sort and decimal string', async () => {
     Service.findAll = async (options) => {
@@ -179,6 +207,72 @@ test('HTTP queries and shared error handler (mocks, without MySQL)', async (t) =
       body: { error: { code: 'AUTHENTICATION_REQUIRED', message: 'Inicia sesión para continuar.', details: [] } },
     });
     cookie = authenticatedCookie;
+  });
+  await t.test('authenticated status changes use the session, reject stale state and keep terminal rows', async () => {
+    const transaction = { LOCK: { UPDATE: 'UPDATE' } };
+    const events = [];
+    const rows = [];
+    sequelize.transaction = async (run) => run(transaction);
+    Service.findByPk = async (id, options) => {
+      assert.equal(id, 1);
+      assert.deepEqual(options, { transaction, lock: 'UPDATE' });
+      return { id, isActive: true, name: 'Lavado', price: '20.00' };
+    };
+    Order.create = async (values, options) => {
+      assert.equal(values.createdByUserId, 1);
+      assert.equal(values.status, 'waiting');
+      assert.equal(options.transaction, transaction);
+      const row = {
+        ...values,
+        id: rows.length + 1,
+        createdAt: new Date('2026-11-01T15:00:00Z'),
+        updatedAt: new Date('2026-11-01T15:00:00Z'),
+        async save(options) {
+          assert.equal(options.transaction, transaction);
+          assert.deepEqual(options.fields, ['status', 'updatedAt']);
+        },
+      };
+      rows.push(row);
+      return row;
+    };
+    Order.findByPk = async (id, options) => {
+      assert.deepEqual(options, { transaction, lock: 'UPDATE' });
+      return rows.find((order) => order.id === id);
+    };
+    Order.findAll = async (options) => rows.filter((order) => options.where.status[Op.in].includes(order.status));
+    OrderStatusChange.create = async (event, options) => {
+      assert.equal(options.transaction, transaction);
+      events.push(event);
+    };
+
+    for (const plate of ['ABC001', 'ABC002']) {
+      const created = await post('/orders', { plate, customerName: 'Ana', serviceId: 1 }, true);
+      assert.equal(created.status, 201);
+      assert.equal((await created.json()).data.status, 'waiting');
+    }
+    const change = (id, expectedStatus, status, extra) => patch(`/orders/${id}/status`, { expectedStatus, status, ...extra });
+    const started = await change(1, 'waiting', 'washing');
+    assert.equal(started.status, 200);
+    assert.equal(started.body.data.status, 'washing');
+    assert.ok(started.body.data.updatedAt > started.body.data.createdAt);
+    assert.equal((await get('/orders')).body.data.length, 2);
+    assert.equal((await change(1, 'waiting', 'washing')).body.error.code, 'ORDER_STATUS_CONFLICT');
+    assert.equal((await change(1, 'washing', 'delivered')).body.error.code, 'INVALID_STATUS_TRANSITION');
+    assert.equal((await change(1, 'washing', 'ready')).status, 200);
+    assert.equal((await change(1, 'ready', 'delivered')).status, 200);
+    assert.equal((await change(2, 'waiting', 'cancelled', { reason: '   ' })).status, 422);
+    assert.equal((await change(2, 'waiting', 'cancelled', { reason: ' Retiro ' })).status, 200);
+    assert.equal((await change(3, 'waiting', 'washing')).status, 404);
+    assert.deepEqual((await get('/orders')).body.data, []);
+    assert.deepEqual(rows.map((order) => order.status), ['delivered', 'cancelled']);
+    assert.deepEqual(events.map(({ orderId, fromStatus, toStatus, changedByUserId, reason }) =>
+      [orderId, fromStatus, toStatus, changedByUserId, reason]), [
+      [1, 'waiting', 'washing', 1, null],
+      [1, 'washing', 'ready', 1, null],
+      [1, 'ready', 'delivered', 1, null],
+      [2, 'waiting', 'cancelled', 1, 'Retiro'],
+    ]);
+    assert.ok(events.every(({ changedAt }) => changedAt instanceof Date));
   });
   await t.test('temporary and unexpected errors have exact contract (injected errors)', async () => {
     for (const [code, status, apiCode, message] of [
