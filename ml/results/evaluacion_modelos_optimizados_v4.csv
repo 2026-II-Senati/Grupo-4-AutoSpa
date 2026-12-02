@@ -1,0 +1,4 @@
+﻿Modelo,MAE,RMSE,R2
+Gradient Boosting,7.1,9.82,0.9222
+Random Forest,7.13,9.91,0.9207
+Árbol de Decisión,7.77,11.46,0.894

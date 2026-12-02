@@ -4,6 +4,45 @@ import { formatOrderDate, isActiveOrder, normalizeCancellationReason, orderActio
 const statusLabels = { waiting: 'En espera', washing: 'En lavado', ready: 'Listo para entregar', delivered: 'Entregado', cancelled: 'Cancelado' };
 const statusLabel = (status) => statusLabels[String(status || '').toLowerCase()] || status || 'En espera';
 
+function getValidPredictedMinutes(value) {
+  if (value === null || value === undefined || (typeof value === 'string' && value.trim() === '')) return null;
+  const predicted = typeof value === 'number' ? value : Number(value);
+  return Number.isFinite(predicted) && predicted >= 0 ? predicted : null;
+}
+
+function formatEstimatedTime(order) {
+  const predicted = getValidPredictedMinutes(order?.predictedTotalReadyMin);
+  if (predicted === null) return null;
+
+  const created = new Date(order?.createdAt);
+  if (!Number.isFinite(created.getTime())) return null;
+
+  const completion = new Date(created.getTime() + predicted * 60_000);
+  if (!Number.isFinite(completion.getTime())) return null;
+
+  const limaTime = completion.toLocaleTimeString('es-PE', {
+    timeZone: 'America/Lima',
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+  });
+  return { predicted, limaTime };
+}
+
+function formatReadyComparison(order) {
+  if (order?.status !== 'ready' || !order.readyAt) return null;
+  const created = new Date(order.createdAt);
+  const ready = new Date(order.readyAt);
+  if (!Number.isFinite(created.getTime()) || !Number.isFinite(ready.getTime())) return null;
+
+  const realMinutes = (ready.getTime() - created.getTime()) / 60_000;
+  const predicted = getValidPredictedMinutes(order.predictedTotalReadyMin);
+  return {
+    realMinutes,
+    differenceMinutes: predicted === null ? null : Math.abs(predicted - realMinutes),
+  };
+}
+
 function OrderActions({ order, disabled, pending, onStatusChange, canStartWaitingOrder, startBlockedReason }) {
   const [cancelling, setCancelling] = useState(false);
   const [reason, setReason] = useState('');
@@ -117,7 +156,7 @@ export function OrdersList({ orders, loading, error, feedback, pendingOrders, on
       {orders.length > 0 && (
         <div className="table-wrap">
           <table>
-            <thead><tr><th>Cliente</th><th>Placa</th><th>Servicio</th><th>Estado</th><th>Fechas (Perú)</th><th>Acciones</th></tr></thead>
+            <thead><tr><th>Cliente</th><th>Placa</th><th>Servicio</th><th>Estado</th><th>Tiempo estimado</th><th>Fechas (Perú)</th><th>Acciones</th></tr></thead>
             <tbody>
               {orders.map((order) => (
                 <tr key={order.id}>
@@ -125,6 +164,41 @@ export function OrdersList({ orders, loading, error, feedback, pendingOrders, on
                   <td className="plate-cell">{order.plate || '—'}</td>
                   <td>{order.serviceName || '—'}<small>{order.servicePrice ? `S/ ${order.servicePrice}` : ''}</small></td>
                   <td><span className="status-pill">{statusLabel(order.status)}</span></td>
+                  <td className="order-estimation">
+                    {(() => {
+                      const estimate = formatEstimatedTime(order);
+                      const comparison = formatReadyComparison(order);
+                      if (!estimate) {
+                        return (
+                          <div>
+                            <span>Sin estimación</span>
+                            {comparison && (
+                              <>
+                                <small>Tiempo real: {comparison.realMinutes.toLocaleString('es-PE', { maximumFractionDigits: 2 })} minutos</small>
+                                {comparison.differenceMinutes !== null && (
+                                  <small>Diferencia: {comparison.differenceMinutes.toLocaleString('es-PE', { maximumFractionDigits: 2 })} minutos</small>
+                                )}
+                              </>
+                            )}
+                          </div>
+                        );
+                      }
+                      return (
+                        <div>
+                          <strong>{estimate.predicted.toLocaleString('es-PE', { maximumFractionDigits: 2 })} minutos</strong>
+                          <small>Finalización aprox. {estimate.limaTime}</small>
+                          {comparison && (
+                            <>
+                              <small>Tiempo real: {comparison.realMinutes.toLocaleString('es-PE', { maximumFractionDigits: 2 })} minutos</small>
+                              {comparison.differenceMinutes !== null && (
+                                <small>Diferencia: {comparison.differenceMinutes.toLocaleString('es-PE', { maximumFractionDigits: 2 })} minutos</small>
+                              )}
+                            </>
+                          )}
+                        </div>
+                      );
+                    })()}
+                  </td>
                   <td className="order-dates">
                     <div>Registro <time dateTime={order.createdAt}>{formatOrderDate(order.createdAt)}</time></div>
                     <div>Actualización <time dateTime={order.updatedAt}>{formatOrderDate(order.updatedAt)}</time></div>

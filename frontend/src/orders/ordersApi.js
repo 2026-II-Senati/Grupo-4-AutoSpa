@@ -47,6 +47,16 @@ export function updateOrderStatus(id, change) {
     : request(`/orders/${id}/status`, { method: 'PATCH', body: JSON.stringify(change) });
 }
 
+export function predictOrderTime(serviceId) {
+  if (useMockApi) {
+    return Promise.reject(new Error('La predicción no está disponible en el modo demostración.'));
+  }
+  return request('/orders/predict', {
+    method: 'POST',
+    body: JSON.stringify({ serviceId }),
+  });
+}
+
 export function isUsingMockApi() {
   return useMockApi;
 }

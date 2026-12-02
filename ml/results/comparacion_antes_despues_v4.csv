@@ -1,0 +1,4 @@
+﻿Modelo,MAE antes,MAE después,Diferencia
+Árbol de Decisión,7.88,7.77,0.11
+Random Forest,7.46,7.13,0.33
+Gradient Boosting,7.09,7.1,-0.01

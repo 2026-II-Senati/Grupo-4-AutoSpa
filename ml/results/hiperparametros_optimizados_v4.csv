@@ -1,0 +1,4 @@
+﻿Modelo,Mejor MAE CV,Mejores parámetros
+Gradient Boosting,7.08,"{'modelo__learning_rate': 0.1, 'modelo__max_depth': 2, 'modelo__n_estimators': 100}"
+Random Forest,7.36,"{'modelo__max_depth': 5, 'modelo__min_samples_leaf': 2, 'modelo__n_estimators': 300}"
+Árbol de Decisión,7.56,"{'modelo__max_depth': 5, 'modelo__min_samples_leaf': 1, 'modelo__min_samples_split': 10}"

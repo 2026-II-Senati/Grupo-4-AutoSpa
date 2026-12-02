@@ -18,6 +18,7 @@ import {
   saveStatusChange,
 } from '../repositories/orders.repository.js';
 import { isAllowedOrderTransition } from '../validators/order-status.validator.js';
+import { predictOrderFromVariables } from './ml-prediction.service.js';
 
 function businessError(status, code, message, field) {
   const error = new Error(message);
@@ -113,6 +114,23 @@ export async function registerOrder(data, userId) {
     }
 
     throw error;
+  }
+
+  try {
+    const estimatedMinutes = await predictOrderFromVariables({
+      serviceId: order.serviceId,
+      referenceDate: new Date(order.createdAt),
+      waitingOrdersAtArrival: order.waitingOrdersAtArrival,
+      washingOrdersAtArrival: order.washingOrdersAtArrival,
+    });
+    if (Number.isFinite(estimatedMinutes) && estimatedMinutes >= 0) {
+      await order.update(
+        { predictedTotalReadyMin: estimatedMinutes },
+        { silent: true },
+      );
+    }
+  } catch {
+    // La predicción no bloquea el registro de la orden.
   }
 
   return presentOrder(order);

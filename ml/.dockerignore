@@ -1,0 +1,8 @@
+**
+!api/
+!api/main.py
+!api/requirements.txt
+!models/
+!models/modelo_autospa_v4_final.joblib
+**/__pycache__/
+**/*.py[cod]

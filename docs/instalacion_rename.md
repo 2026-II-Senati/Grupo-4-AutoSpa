@@ -334,6 +334,10 @@ docker compose down
 
 Esta modalidad no necesita Node.js, npm ni MySQL instalados en la computadora. Solo necesita Docker Desktop iniciado.
 
+También contiene el servicio `ml`, que ejecuta la API FastAPI del modelo en la red interna de Compose.
+
+El contenedor `app` se conecta mediante `ML_API_URL=http://ml:8001`. El puerto 8001 no se publica al host.
+
 Docker Compose construye una imagen que:
 
 - Instala las dependencias de backend y frontend.
@@ -393,6 +397,7 @@ docker compose up -d --build
 docker compose ps
 docker compose logs app
 docker compose logs mysql
+docker compose logs ml
 ```
 
 El servicio `mysql` debe estar `healthy` antes de que `app` complete su arranque.

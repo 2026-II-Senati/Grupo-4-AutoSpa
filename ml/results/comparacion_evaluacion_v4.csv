@@ -1,0 +1,6 @@
+﻿Modelo,MAE,RMSE,R2,MAE promedio,Desviación estándar
+Gradient Boosting,7.09,9.86,0.9216,7.32,0.52
+Regresión Lineal,8.0,10.69,0.9078,7.5,0.51
+Árbol de Decisión,7.88,11.63,0.8909,7.61,0.47
+Random Forest,7.46,10.41,0.9126,7.7,0.56
+Modelo Base,24.67,35.22,-0.0005,21.54,2.71

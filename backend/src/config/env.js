@@ -27,6 +27,7 @@ if (!Number.isInteger(dbPort) || dbPort <= 0) {
 export const config = {
   port: Number(process.env.PORT ?? 3001),
   sessionSecret: process.env.SESSION_SECRET,
+  mlApiUrl: process.env.ML_API_URL?.trim() || 'http://ml:8001',
   isProduction: process.env.NODE_ENV === 'production',
   db: {
     host: process.env.DB_HOST,

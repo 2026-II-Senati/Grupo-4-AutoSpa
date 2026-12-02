@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { createOrder, getApiErrorMessage } from './ordersApi.js';
+import { useRef, useState } from 'react';
+import { createOrder, getApiErrorMessage, predictOrderTime } from './ordersApi.js';
 
 const initialValues = { customerName: '', customerPhone: '', plate: '', serviceId: '' };
 const money = (amount) => Number(amount || 0).toLocaleString('es-PE', { style: 'currency', currency: 'PEN' });
@@ -7,13 +7,52 @@ const money = (amount) => Number(amount || 0).toLocaleString('es-PE', { style: '
 export function OrderForm({ services, loadingServices, servicesError, onCreated, onSessionExpired }) {
   const [values, setValues] = useState(initialValues);
   const [submitting, setSubmitting] = useState(false);
+  const [predicting, setPredicting] = useState(false);
+  const [prediction, setPrediction] = useState(null);
   const [feedback, setFeedback] = useState(null);
+  const latestPrediction = useRef(0);
   const selectedService = services.find((service) => String(service.id) === values.serviceId);
   const unavailable = !loadingServices && !servicesError && services.length === 0;
 
   function update(event) {
+    if (event.target.name === 'serviceId') {
+      latestPrediction.current += 1;
+      setPredicting(false);
+      setPrediction(null);
+    }
     setValues((current) => ({ ...current, [event.target.name]: event.target.value }));
     setFeedback(null);
+  }
+
+  async function calculatePrediction() {
+    if (predicting || !selectedService) return;
+    const requestServiceId = Number(values.serviceId);
+    const requestId = ++latestPrediction.current;
+    setPredicting(true);
+    setPrediction(null);
+    setFeedback(null);
+    try {
+      const result = await predictOrderTime(requestServiceId);
+      if (requestId !== latestPrediction.current || Number(values.serviceId) !== requestServiceId) return;
+      setPrediction(result);
+    } catch (error) {
+      if (requestId !== latestPrediction.current) return;
+      if (error.status === 401) onSessionExpired();
+      else setFeedback({ type: 'error', message: getApiErrorMessage(error) });
+    } finally {
+      if (requestId === latestPrediction.current) setPredicting(false);
+    }
+  }
+
+  function formatCompletionDate(referenceDate, estimatedMinutes) {
+    const completion = new Date(new Date(referenceDate).getTime() + estimatedMinutes * 60_000);
+    if (!Number.isFinite(completion.getTime())) return null;
+    return completion.toLocaleTimeString('es-PE', {
+      timeZone: 'America/Lima',
+      hour: 'numeric',
+      minute: '2-digit',
+      hour12: true,
+    });
   }
 
   async function submit(event) {
@@ -46,6 +85,9 @@ export function OrderForm({ services, loadingServices, servicesError, onCreated,
         serviceId: Number(values.serviceId),
       });
       setValues(initialValues);
+      latestPrediction.current += 1;
+      setPrediction(null);
+      setPredicting(false);
       setFeedback({ type: 'success', message: 'Orden registrada correctamente.' });
       await onCreated();
     } catch (error) {
@@ -74,6 +116,20 @@ export function OrderForm({ services, loadingServices, servicesError, onCreated,
           {services.map((service) => <option value={service.id} key={service.id}>{service.name}</option>)}
         </select></label>
         <div className="selected-price" aria-live="polite"><span>Precio del servicio</span><strong>{selectedService ? money(selectedService.price) : '—'}</strong></div>
+        <button className="estimate-order" type="button" onClick={calculatePrediction} disabled={predicting || !selectedService || loadingServices || Boolean(servicesError) || unavailable}>
+          {predicting ? <><span className="spinner" aria-hidden="true" /> Calculando…</> : 'Calcular tiempo estimado'}
+        </button>
+        {prediction && (() => {
+          const minutes = Number(prediction.estimatedMinutes);
+          const completionTime = formatCompletionDate(prediction.referenceDate, minutes);
+          return (
+            <div className="prediction-result" aria-live="polite">
+              <strong>Tiempo estimado de atención: {minutes.toLocaleString('es-PE', { maximumFractionDigits: 2 })} minutos.</strong>
+              {completionTime && <strong>Hora aproximada de finalización: {completionTime}.</strong>}
+              <small>Estimación generada mediante Machine Learning.</small>
+            </div>
+          );
+        })()}
         {feedback && <p className={`form-feedback ${feedback.type}`} role={feedback.type === 'error' ? 'alert' : 'status'}>{feedback.message}</p>}
         <button className="submit-order" type="submit" disabled={submitting || loadingServices || Boolean(servicesError) || unavailable}>
           {submitting ? <><span className="spinner" aria-hidden="true" /> Registrando…</> : 'Registrar orden'}

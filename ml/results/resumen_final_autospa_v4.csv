@@ -1,0 +1,2 @@
+﻿Proyecto,Dataset,Registros,Modelos_originales,Modelos_optimizados,Modelo_seleccionado,MAE,RMSE,R2
+AutoSpa,dataset_autospa_v4_limpio.csv,1000,5,3,Gradient Boosting optimizado,7.1,9.82,0.9222

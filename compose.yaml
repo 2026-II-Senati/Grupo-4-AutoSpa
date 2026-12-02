@@ -1,11 +1,19 @@
 # AutoSpa con Docker Compose.
 # - mysql: base de datos (siempre).
 # - app:   frontend React compilado + API Express en una sola URL.
+# - ml:    API FastAPI y modelo entrenado.
 # Configuración: copia .env.example como .env en esta misma carpeta (raíz del repositorio).
 # Guía: docs/instalacion.md, secciones 8 (solo MySQL) y 9 (aplicación completa).
 name: autospa
 
 services:
+  ml:
+    build:
+      context: ./ml
+      dockerfile: Dockerfile
+    image: autospa-ml:local
+    restart: unless-stopped
+
   mysql:
     # Versión concreta, compatible con las migraciones (requieren MySQL 8.0.16 o posterior).
     image: mysql:8.4.9
@@ -43,6 +51,8 @@ services:
       mysql:
         # La aplicación arranca solo cuando MySQL responde.
         condition: service_healthy
+      ml:
+        condition: service_started
     # Variables adicionales de la aplicación (por ejemplo, las de autenticación cuando se integre).
     # Archivo opcional .env.app en la raíz; no se sube al repositorio.
     env_file:
@@ -61,6 +71,7 @@ services:
       DB_USER: ${MYSQL_USER:-autospa_app}
       DB_PASSWORD: ${MYSQL_PASSWORD:?Define MYSQL_PASSWORD en el .env de la raíz}
       DB_LOGGING: "false"
+      ML_API_URL: "http://ml:8001"
     ports:
       # Una sola URL para React y /api. Por defecto 8080, para no chocar con el backend local en 3001.
       - "127.0.0.1:${APP_PORT:-8080}:3001"

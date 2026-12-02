@@ -19,6 +19,7 @@ export const Order = sequelize.define(
     servicePrice: { type: DataTypes.DECIMAL(10, 2), allowNull: false },
     waitingOrdersAtArrival: { type: DataTypes.INTEGER.UNSIGNED, allowNull: true },
     washingOrdersAtArrival: { type: DataTypes.INTEGER.UNSIGNED, allowNull: true },
+    predictedTotalReadyMin: { type: DataTypes.DECIMAL(8, 2), allowNull: true },
     createdByUserId: { type: DataTypes.INTEGER.UNSIGNED, allowNull: true },
     status: {
       type: DataTypes.STRING(20),

@@ -1,0 +1,9 @@
+﻿Modelo,MAE promedio CV,Desviación estándar CV,Tipo
+Gradient Boosting optimizado,7.08,0.46,Optimizado
+Gradient Boosting,7.32,0.52,Original
+Random Forest optimizado,7.36,0.5,Optimizado
+Regresión Lineal,7.5,0.51,Original
+Árbol de Decisión optimizado,7.56,0.46,Optimizado
+Árbol de Decisión,7.61,0.47,Original
+Random Forest,7.7,0.56,Original
+Modelo Base,21.54,2.71,Original

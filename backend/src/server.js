@@ -137,6 +137,11 @@ app.use((err, req, res, next) => {
   if (err.httpStatus === 422 && err.apiCode === 'VALIDATION_ERROR') {
     return res.status(422).json({ error: { code: 'VALIDATION_ERROR', message: err.message, details: err.details } });
   }
+  if (err.httpStatus === 503 && err.apiCode === 'ML_PREDICTION_UNAVAILABLE') {
+    return res.status(503).json({
+      error: { code: err.apiCode, message: err.message, details: [] },
+    });
+  }
   if ([404, 409].includes(err.httpStatus) && ['ORDER_NOT_FOUND', 'ORDER_STATUS_CONFLICT', 'INVALID_STATUS_TRANSITION'].includes(err.apiCode)) {
     return res.status(err.httpStatus).json({ error: { code: err.apiCode, message: err.message, details: err.details } });
   }

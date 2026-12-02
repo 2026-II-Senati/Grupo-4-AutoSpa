@@ -108,6 +108,15 @@ h1 span { color: var(--teal); }
 .submit-order:hover:not(:disabled) { background: var(--teal-dark); }
 .submit-order:disabled { cursor: not-allowed; opacity: .57; }
 .submit-order:focus-visible, .text-button:focus-visible { outline: 3px solid #9bd4ce; outline-offset: 3px; }
+.estimate-order { display: flex; min-height: 41px; align-items: center; justify-content: center; gap: 9px; border: 1px solid #71bbb2; border-radius: 8px; background: #fff; color: var(--teal-dark); font-size: 12px; font-weight: 700; cursor: pointer; }
+.estimate-order:hover:not(:disabled) { background: #edf7f5; }
+.estimate-order:disabled { cursor: not-allowed; opacity: .57; }
+.prediction-result { display: grid; gap: 5px; padding: 11px 12px; border: 1px solid #c4dfda; border-radius: 8px; background: #f0f8f6; color: #365f5b; font-size: 11px; line-height: 1.45; }
+.prediction-result strong { font-size: 11px; }
+.prediction-result small { color: #708783; }
+.order-estimation > div { display: grid; gap: 4px; }
+.order-estimation strong { color: #365f5b; }
+.order-estimation small { display: block; color: #708783; white-space: normal; }
 .spinner { display: inline-block; width: 15px; height: 15px; flex: 0 0 auto; border: 2px solid #bbd8d5; border-top-color: var(--teal); border-radius: 50%; animation: spin .7s linear infinite; }
 .submit-order .spinner { border-color: #ffffff70; border-top-color: #fff; }
 @keyframes spin { to { transform: rotate(360deg); } }

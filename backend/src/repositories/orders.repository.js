@@ -14,6 +14,7 @@ export async function findActiveOrders() {
       'servicePrice',
       'waitingOrdersAtArrival',
       'washingOrdersAtArrival',
+      'predictedTotalReadyMin',
       'status',
       'createdAt',
       'updatedAt',
@@ -23,7 +24,26 @@ export async function findActiveOrders() {
     raw: true,
   });
 
-  return orders.map(presentOrder);
+  if (orders.length === 0) return [];
+
+  const readyChanges = await OrderStatusChange.findAll({
+    attributes: ['orderId', 'changedAt'],
+    where: {
+      orderId: { [Op.in]: orders.map((order) => order.id) },
+      toStatus: 'ready',
+    },
+    order: [['changedAt', 'ASC'], ['id', 'ASC']],
+    raw: true,
+  });
+
+  const readyAtByOrderId = new Map(
+    readyChanges.map((change) => [change.orderId, change.changedAt]),
+  );
+
+  return orders.map((order) => presentOrder({
+    ...order,
+    readyAt: readyAtByOrderId.get(order.id) ?? null,
+  }));
 }
 
 export function findOrderForUpdate(id, transaction) {

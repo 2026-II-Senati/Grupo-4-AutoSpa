@@ -1,0 +1,6 @@
+﻿Modelo,MAE promedio,Desviación estándar
+Gradient Boosting,7.32,0.52
+Regresión Lineal,7.5,0.51
+Árbol de Decisión,7.61,0.47
+Random Forest,7.7,0.56
+Modelo Base,21.54,2.71

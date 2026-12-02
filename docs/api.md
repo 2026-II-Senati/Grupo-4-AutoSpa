@@ -81,6 +81,7 @@ HTTP 201, después de COMMIT:
     "serviceId": 1,
     "serviceName": "Lavado básico",
     "servicePrice": "20.00",
+    "predictedTotalReadyMin": "65.50",
     "status": "waiting",
     "createdAt": "2026-10-25T18:30:00.000Z",
     "updatedAt": "2026-10-25T18:30:00.000Z"
@@ -94,6 +95,7 @@ No se define GET por ID en este sprint ni se anuncia una URL de recurso inexiste
 El objeto de orden de esta respuesta es exactamente el mismo utilizado por GET /api/orders.
 customerPhone puede ser null; el resto de los campos del objeto no son nulos.
 Los precios y nombres corresponden a lo conservado en la orden aunque el catálogo cambie.
+`predictedTotalReadyMin` es un string decimal o null. La predicción se calcula después de confirmar el registro usando los conteos históricos de esa orden y no bloquea su creación si el servicio ML no está disponible.
 
 ## 5. GET /api/orders
 
@@ -201,7 +203,39 @@ Ejemplo HTTP 409:
 Un fallo de red sin respuesta HTTP no tiene este JSON; React muestra “No se pudo conectar con el backend. Verifica que esté disponible.” y conserva los datos ingresados.
 Deshabilitar el botón durante el envío evita dobles clics; la garantía ante concurrencia está en MySQL. No se promete idempotencia de POST: si se pierde una respuesta, consultar las órdenes antes de reenviar automáticamente.
 
-## 7. Integración y comprobaciones previstas
+## 7. POST /api/orders/predict
+
+Consulta la estimación del modelo sin crear ni modificar órdenes. Requiere una sesión autenticada.
+
+```json
+{
+  "serviceId": 1
+}
+```
+
+Solo se aceptan los servicios activos 1, 2 y 3. El backend obtiene la hora y el día en `America/Lima`, así como los conteos actuales de órdenes `waiting` y `washing`, y prepara las cinco variables esperadas por FastAPI:
+
+- `service_id`
+- `day_of_week`
+- `hour_of_day`
+- `waiting_orders_at_arrival`
+- `washing_orders_at_arrival`
+
+Respuesta HTTP 200:
+
+```json
+{
+  "data": {
+    "estimatedMinutes": 65,
+    "referenceDate": "2026-12-02T14:35:00.000Z",
+    "unit": "minutes"
+  }
+}
+```
+
+Si el modelo no responde en 10 segundos, falla o devuelve una predicción inválida, se responde HTTP 503 con `ML_PREDICTION_UNAVAILABLE` y un mensaje comprensible. El cálculo no es obligatorio para registrar una orden.
+
+## 8. Integración y comprobaciones previstas
 
 | Caso                                                           | Resultado esperado                                           |
 | -------------------------------------------------------------- | ------------------------------------------------------------ |
